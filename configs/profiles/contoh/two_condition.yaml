@@ -1,0 +1,46 @@
+# CONTOH profil dengan mapping dua kondisi (lengkap / tidak lengkap).
+# File di folder contoh/ TIDAK dibaca app. Untuk memakainya, salin ke configs/profiles/,
+# lalu sesuaikan `name`, `locations`, `model`, dan `mapping.classes` dengan model.names.
+#
+# Kamera memakai profil yang `locations`-nya cocok dengan nama lokasi kamera
+# (tabel locations, tidak peka huruf besar/kecil). "*" = profil cadangan.
+
+name: lengkap_tidak_lengkap
+locations: ["*"]
+
+model:
+  name: apd-detector
+  version: v1
+  backend: ultralytics           # YOLO .pt / .onnx lewat paket ultralytics
+  weights_path: models/apd_v1.pt # relatif ke root repo; file bobot tidak di-commit
+  conf: 0.5                      # confidence minimum keluaran model
+  iou: 0.45                      # ambang IoU untuk NMS
+  imgsz: 640                     # samakan dengan imgsz saat training
+  device: null                   # null = otomatis (GPU kalau ada), "cpu", atau "0"
+
+# Mapping: menerjemahkan kelas keluaran model ke kondisi yang dipahami sistem.
+# Untuk sekarang dua kondisi: satu patuh, satu pelanggaran.
+mapping:
+  type: two_condition
+  conditions:
+    lengkap:
+      label: APD lengkap
+      violation: false
+    tidak_lengkap:
+      label: APD tidak lengkap
+      violation: true
+      violation_type: APD_TIDAK_LENGKAP   # masuk ke detection_logs.violation_type
+      apd_class: Kelengkapan APD          # baris apd_classes (dibuat otomatis kalau belum ada)
+      # min_confidence: 0.6               # opsional: ambang khusus kondisi ini
+  # nama kelas di model (lihat model.names) -> key kondisi di atas.
+  # Huruf besar/kecil, spasi, dan "-" tidak berpengaruh ("Tidak Lengkap" = "tidak_lengkap").
+  # Isi null untuk kelas yang sengaja diabaikan, mis.  person: null
+  classes:
+    lengkap: lengkap
+    tidak_lengkap: tidak_lengkap
+
+events:
+  min_consecutive: 3      # pelanggaran harus muncul di 3 frame inference berturut-turut
+  cooldown_seconds: 10    # maksimal 1 log per kamera per jenis pelanggaran tiap 10 detik
+  save_snapshot: true     # simpan foto ber-anotasi ke data/snapshots/
+  log_to_db: true         # tulis ke tabel detection_logs

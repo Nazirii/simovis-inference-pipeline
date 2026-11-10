@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor Pipeline</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1d2026; --muted: #6b7280; --line: #e3e5e9;
+    --ok: #15803d; --ok-bg: #dcfce7; --warn: #a16207; --warn-bg: #fef3c7;
+    --bad: #b91c1c; --bad-bg: #fee2e2; --off: #4b5563; --off-bg: #e5e7eb; --view: #111318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --card: #181b21; --text: #e6e8ec; --muted: #9aa1ad; --line: #2a2e36;
+      --ok: #4ade80; --ok-bg: #14321f; --warn: #facc15; --warn-bg: #3a300c;
+      --bad: #f87171; --bad-bg: #3b1515; --off: #9ca3af; --off-bg: #262a31; --view: #050607;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1400px; margin: 0 auto; padding: 16px; }
+  .top { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; margin-bottom: 12px; }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  .meta { color: var(--muted); }
+  .meta b { color: var(--text); font-weight: 600; }
+  [hidden] { display: none !important; }
+  .alert { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: var(--bad-bg); color: var(--bad); }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0; }
+  .tile header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .tile h2 { font-size: 15px; margin: 0; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+  .src { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .view { position: relative; aspect-ratio: 16 / 9; background: var(--view); border-radius: 6px; overflow: hidden;
+          display: flex; align-items: center; justify-content: center; }
+  .view img { width: 100%; height: 100%; object-fit: contain; }
+  .view .empty { color: #9aa1ad; font-size: 13px; padding: 12px; text-align: center; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; font-weight: 500; }
+  .ok { color: var(--ok); background: var(--ok-bg); }
+  .warn { color: var(--warn); background: var(--warn-bg); }
+  .bad { color: var(--bad); background: var(--bad-bg); }
+  .off { color: var(--off); background: var(--off-bg); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0; }
+  .stats div { min-width: 0; }
+  .stats dt { color: var(--muted); font-size: 11px; }
+  .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .counts { margin-top: 6px; color: var(--muted); font-size: 13px; min-height: 19px; }
+  .counts b { color: var(--text); font-weight: 500; }
+  .err { margin: 6px 0 0; color: var(--bad); font-size: 12px; word-break: break-word; }
+  .err:empty { display: none; }
+  .slot-empty { display: flex; flex-direction: column; justify-content: center; min-height: 200px; color: var(--muted); }
+  .slot-empty h2 { color: var(--text); }
+  section.logs { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  section.logs h2 { font-size: 15px; margin: 0 0 8px; font-weight: 600; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; border-top: 0; }
+  td.path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
+  .login { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; padding: 10px;
+           background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .login input, .login button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line);
+           background: var(--bg); color: var(--text); }
+  .login button { cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Monitor pipeline</h1>
+    <span class="meta" id="api">Menghubungi API…</span>
+    <span class="meta" id="model"></span>
+    <span class="meta" id="writer"></span>
+  </div>
+  <p class="alert" id="alert" hidden></p>
+  <form class="login" id="login" hidden>
+    <b>Login dulu</b>
+    <input id="lu" placeholder="username" autocomplete="username" required>
+    <input id="lp" type="password" placeholder="password" autocomplete="current-password" required>
+    <button type="submit">Masuk</button>
+    <span class="meta" id="lerr"></span>
+  </form>
+  <div class="grid" id="grid"></div>
+  <section class="logs">
+    <h2>Pelanggaran terbaru <span class="meta">(GET /violations)</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Waktu</th><th>Kamera</th><th>Pelanggaran</th><th>Confidence</th><th>Dokumentasi</th></tr></thead>
+        <tbody id="logs"><tr><td colspan="5" class="meta">Belum ada log.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const SLOTS = 4;
+let cameras = [];          // kamera dari DB (maks 4, urut nama)
+const tiles = {};          // camera_id -> elemen tile
+const prev = {};           // camera_id -> hitungan sebelumnya, untuk hitung fps
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fmt = (v, d = 1) => (v == null || Number.isNaN(v)) ? "–" : Number(v).toFixed(d);
+
+// token login disimpan per tab (sessionStorage); semua endpoint data butuh login
+let token = null;
+try { token = sessionStorage.getItem("token"); } catch (e) { /* storage diblokir */ }
+
+async function getJSON(url) {
+  const res = await fetch(url, { cache: "no-store", headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (res.status === 401) { showLogin(); throw new Error("belum login"); }
+  if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);
+  return res.json();
+}
+
+function showLogin() { $("#login").hidden = false; }
+
+$("#login").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("#lerr").textContent = "";
+  const res = await fetch("/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: $("#lu").value, password: $("#lp").value }) });
+  if (!res.ok) { $("#lerr").textContent = "Username atau password salah"; return; }
+  token = (await res.json()).access_token;
+  try { sessionStorage.setItem("token", token); } catch (e) { /* tetap jalan tanpa storage */ }
+  $("#login").hidden = true;
+  cameras = [];
+  await loadCameras(); pollStatus(); pollLogs();
+});
+
+function badge(text, kind) { return el("span", `badge ${kind}`, text); }
+
+// ---------------------------------------------------------------- kamera & tile
+async function loadCameras() {
+  try {
+    const list = await getJSON("/cameras");
+    list.sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true }));
+    const next = list.slice(0, SLOTS);
+    const changed = next.map(c => c.id + c.stream_url).join() !== cameras.map(c => c.id + c.stream_url).join();
+    cameras = next;
+    if (changed) renderTiles();
+  } catch (e) { /* ditangani pollStatus */ }
+}
+
+function renderTiles() {
+  const grid = $("#grid");
+  grid.replaceChildren();
+  for (const key of Object.keys(tiles)) delete tiles[key];
+  for (let i = 0; i < SLOTS; i++) {
+    const cam = cameras[i];
+    if (!cam) {
+      const t = el("section", "tile slot-empty");
+      t.append(el("h2", null, `Slot ${i + 1} kosong`),
+               el("p", null, "Belum ada kamera. Tambahkan lewat POST /cameras atau scripts/setup_cameras.py."));
+      grid.append(t);
+      continue;
+    }
+    const t = el("section", "tile");
+    const head = el("header");
+    head.append(el("h2", null, cam.name), el("span", "src", cam.stream_url));
+    const view = el("div", "view");
+    const img = el("img"); img.alt = `Preview ${cam.name}`; img.hidden = true;
+    const empty = el("div", "empty", "Menunggu frame…");
+    view.append(img, empty);
+    const badges = el("div", "badges");
+    const stats = el("dl", "stats");
+    for (const [k, label] of [["cap", "Kamera"], ["inf", "Inference"], ["drop", "Frame dilewati"], ["ev", "Log tercatat"]]) {
+      const d = el("div"); d.append(el("dt", null, label)); const dd = el("dd", null, "–"); dd.dataset.k = k; d.append(dd); stats.append(d);
+    }
+    const counts = el("div", "counts");
+    const err = el("p", "err");
+    t.append(head, view, badges, stats, counts, err);
+    grid.append(t);
+    tiles[cam.id] = { root: t, img, empty, badges, stats, counts, err, dbStatus: cam.status };
+    startPreview(cam.id);
+  }
+}
+
+function startPreview(id) {
+  const tile = tiles[id];
+  if (!tile) return;
+  const { img, empty } = tile;
+  const next = (delay) => setTimeout(() => {
+    if (tiles[id] !== tile) return;                 // tile sudah diganti
+    if (document.hidden) return next(500);
+    img.src = `/pipeline/cameras/${id}/preview.jpg?t=${Date.now()}&access_token=${encodeURIComponent(token || "")}`;
+  }, delay);
+  img.onload = () => { img.hidden = false; empty.hidden = true; next(60); };   // maks ±15 gambar/dtk
+  img.onerror = () => { img.hidden = true; empty.hidden = false; next(1000); };
+  next(0);
+}
+
+// ---------------------------------------------------------------- status
+async function pollStatus() {
+  let s;
+  try {
+    s = await getJSON("/pipeline/status");
+  } catch (e) {
+    $("#api").textContent = "API tidak merespons";
+    $("#api").className = "meta badge bad";
+    return;
+  }
+  $("#api").textContent = s.enabled ? "API terhubung" : "API terhubung · inference dimatikan (PIPELINE_ENABLED=false)";
+  $("#api").className = `meta badge ${s.enabled ? "ok" : "warn"}`;
+
+  const workers = Object.entries(s.workers || {});
+  $("#model").replaceChildren(...workers.map(([name, w]) => {
+    const span = el("span");
+    const file = (w.weights || "").split(/[\\/]/).pop();
+    const state = { ready: "siap", loading: "memuat", starting: "memuat", error: "error", stopped: "berhenti" }[w.state] || w.state;
+    span.append("Model ", el("b", null, file || name), ` · ${state} · ${fmt(w.avg_inference_ms, 0)} ms/frame · ${fmt(w.inference_fps)} frame/dtk`);
+    return span;
+  }));
+  if (s.writer) {
+    const wr = s.writer;
+    $("#writer").textContent = `Log ditulis: ${wr.written} · gagal: ${wr.errors} · dibuang: ${wr.dropped}`;
+  }
+
+  const problems = [...(s.profile_errors || [])];
+  for (const [name, w] of workers) if (w.state === "error") problems.push(`Model profil '${name}' gagal dimuat: ${w.error}`);
+  if (s.writer && s.writer.last_error) problems.push(`Penulisan log: ${s.writer.last_error}`);
+  $("#alert").hidden = problems.length === 0;
+  $("#alert").textContent = problems.join(" | ");
+
+  const now = performance.now() / 1000;
+  for (const cam of cameras) {
+    const tile = tiles[cam.id];
+    if (!tile) continue;
+    const st = (s.cameras || {})[cam.id];
+    tile.badges.replaceChildren();
+    tile.err.textContent = "";
+    const set = (k, v) => { $(`dd[data-k="${k}"]`, tile.stats).textContent = v; };
+
+    if (!st) {
+      tile.badges.append(badge(cam.status === "active" ? "Tidak berjalan" : `Status DB: ${cam.status}`, "off"));
+      ["cap", "inf", "drop", "ev"].forEach(k => set(k, "–"));
+      tile.counts.textContent = "";
+      delete prev[cam.id];
+      continue;
+    }
+    const cap = st.capture, inf = st.inference || {};
+    tile.badges.append(cap.connected ? badge(`Terhubung · ${cap.source}`, "ok") : badge("Tidak terhubung", "bad"));
+    const stateBadge = {
+      ready: ["Inference jalan", "ok"], loading: ["Memuat model…", "warn"], starting: ["Memuat model…", "warn"],
+      error: ["Model error", "bad"], no_profile: ["Tidak ada profil", "off"], disabled: ["Inference mati", "off"],
+      detached: ["Tanpa inference", "off"], stopped: ["Inference berhenti", "off"],
+    }[inf.state] || [inf.state || "?", "off"];
+    tile.badges.append(inf.state === "ready" && !cap.connected ? badge("Menunggu kamera", "off") : badge(...stateBadge));
+
+    const p = prev[cam.id];
+    if (p) {
+      const dt = Math.max(now - p.t, 0.001);
+      set("cap", `${fmt((cap.frames_read - p.read) / dt)} fps`);
+      set("inf", inf.processed != null ? `${fmt((inf.processed - p.processed) / dt)} /dtk` : "–");
+    }
+    prev[cam.id] = { t: now, read: cap.frames_read, processed: inf.processed ?? 0 };
+    set("drop", inf.dropped ?? "–");
+    set("ev", inf.events ?? "–");
+
+    const last = inf.last_result;
+    tile.counts.replaceChildren();
+    if (last) {
+      const entries = Object.entries(last.counts || {});
+      if (entries.length === 0) tile.counts.textContent = "Tidak ada objek terdeteksi";
+      entries.forEach(([name, n], i) => {
+        if (i) tile.counts.append(" · ");
+        tile.counts.append(el("b", null, name), ` ×${n}`);
+      });
+    }
+    const errs = [];
+    if (!cap.connected && cap.last_error) errs.push(cap.last_error);
+    else if (cap.last_error) errs.push(cap.last_error);
+    if (inf.error) errs.push(inf.error);
+    if (inf.reason) errs.push(inf.reason);
+    tile.err.textContent = errs.join(" | ");
+  }
+}
+
+// ---------------------------------------------------------------- log
+async function pollLogs() {
+  let rows;
+  try { rows = (await getJSON("/violations?page_size=15")).items; } catch (e) { return; }
+  const body = $("#logs");
+  if (!rows.length) {
+    body.replaceChildren(el("tr")); body.firstChild.append(Object.assign(el("td", "meta", "Belum ada log."), { colSpan: 5 }));
+    return;
+  }
+  body.replaceChildren(...rows.map(r => {
+    const tr = el("tr");
+    const t = new Date(r.detected_at);
+    tr.append(
+      el("td", null, `${t.toLocaleDateString("id-ID")} ${t.toLocaleTimeString("id-ID")}`),
+      el("td", null, r.camera_name),
+      el("td", null, r.label),
+      el("td", null, `${(r.confidence * 100).toFixed(0)}%`),
+      (() => { const td = el("td", "path");
+        if (r.image_url) { const a = el("a", null, "Lihat foto"); a.href = `${r.image_url}?access_token=${encodeURIComponent(token || "")}`; a.target = "_blank"; td.append(a); }
+        else td.textContent = "–";
+        return td; })(),
+    );
+    return tr;
+  }));
+}
+
+loadCameras().then(() => { pollStatus(); pollLogs(); });
+setInterval(pollStatus, 1000);
+setInterval(pollLogs, 2000);
+setInterval(loadCameras, 10000);
+</script>
+</body>
+</html>

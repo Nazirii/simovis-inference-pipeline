@@ -1,0 +1,33 @@
+# Profil pipeline inference.
+# Satu file = satu profil = satu model + cara menerjemahkan hasilnya (mapping).
+# Kamera memakai profil yang `locations`-nya cocok dengan nama LOKASI kamera
+# (tabel locations, tidak peka huruf besar/kecil); "*" = cadangan untuk lokasi
+# yang tidak punya profil sendiri.
+#
+# Saat ini: MODE UJI dengan model YOLO umum (COCO). Semua deteksi dicatat sebagai
+# pelanggaran supaya halaman Riwayat Pelanggaran punya data selama FE dibangun.
+# Contoh profil untuk model APD ada di contoh/ (folder itu tidak dibaca app).
+
+name: default
+locations: ["*"]
+
+model:
+  name: yolo11n
+  version: coco
+  backend: ultralytics
+  weights_path: models/yolo11n.pt   # ganti ke bobot model APD kalau sudah ada
+  conf: 0.25                        # confidence minimum keluaran model
+  iou: 0.45                         # ambang IoU untuk NMS
+  imgsz: 640                        # samakan dengan imgsz saat training
+  device: null                      # null = otomatis (GPU kalau ada), "cpu", atau "0"
+
+mapping:
+  type: passthrough         # nama kelas dari model.names diteruskan apa adanya
+  apd_class: Deteksi YOLO   # baris apd_classes untuk semua log mode ini (dibuat otomatis)
+  violation: true           # MODE UJI: semua deteksi dianggap pelanggaran
+
+events:
+  min_consecutive: 3        # kelas yang sama harus muncul di 3 frame inference berturut-turut
+  cooldown_seconds: 10      # maksimal 1 log per kamera per kelas tiap 10 detik
+  save_snapshot: true       # simpan foto ber-anotasi (khusus pelanggaran) ke data/snapshots/
+  log_to_db: true           # tulis ke tabel detection_logs

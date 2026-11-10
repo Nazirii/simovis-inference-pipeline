@@ -1,0 +1,5 @@
+# Dependensi untuk menjalankan model (berat: ikut menarik PyTorch).
+# Dipisah supaya yang cuma ngerjain API/dashboard tidak wajib install.
+# Samakan versi ultralytics dengan yang dipakai saat training model.
+-r requirements.txt
+ultralytics

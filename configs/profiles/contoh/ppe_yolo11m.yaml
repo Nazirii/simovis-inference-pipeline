@@ -1,0 +1,36 @@
+# CONTOH profil untuk model APD temanmu (YOLO11m, 14 kelas, dari pmld.ipynb).
+# File di folder contoh/ TIDAK dibaca app. Untuk memakainya: salin ke configs/profiles/,
+# taruh bobotnya di models/, lalu atur `locations` (lokasi mana yang memakai model ini).
+#
+# mapping per_class: tiap kelas model -> label "Catatan Pelanggaran" + pelanggaran/patuh.
+# Kelas yang tidak disebut (Ladder, Safety Cone, ...) diabaikan.
+
+name: apd_ppe_v001
+locations: ["*"]          # mis. ["Ruang Konstruksi", "Gudang Bahan Baku"]
+                          # kalau tetap "*", pindahkan default.yaml (juga "*") ke contoh/
+
+model:
+  name: yolo11m_ppe
+  version: v001
+  backend: ultralytics
+  weights_path: models/yolo11m_ppe_v001.pt
+  conf: 0.25              # di notebook confidence-nya kebanyakan 0.27–0.6
+  iou: 0.45
+  imgsz: 640
+  device: null
+
+mapping:
+  type: per_class
+  classes:
+    NO-Hardhat:     {label: Tanpa Helm, violation: true, apd_class: Helm}
+    NO-Safety Vest: {label: Tanpa Rompi, violation: true, apd_class: Rompi}
+    NO-Gloves:      {label: Tanpa Sarung Tangan, violation: true, apd_class: Sarung Tangan}
+    NO-Mask:        {label: Tanpa Masker, violation: true, apd_class: Masker}
+    NO-Goggles:     {label: Tanpa Kacamata, violation: true, apd_class: Kacamata}
+    Person:         {label: Pekerja, violation: false}
+
+events:
+  min_consecutive: 3
+  cooldown_seconds: 10
+  save_snapshot: true
+  log_to_db: true
