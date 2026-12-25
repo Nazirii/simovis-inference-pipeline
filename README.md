@@ -1,78 +1,64 @@
-# Simovis – Backend
+# SIMOVIS: realtime PPE detection pipeline
 
-Backend platform deteksi kelengkapan APD: API (FastAPI + PostgreSQL), login, manajemen
-lokasi/kamera/user, dan pipeline inference (kamera → model YOLO → catatan pelanggaran).
+Turns CCTV, webcam, or video into a record of safety equipment violations: it runs a YOLO model on several cameras at once, filters the detections into events, and stores them with photo evidence.
 
-- [docs/API.md](docs/API.md): daftar endpoint untuk FE
-- [docs/PIPELINE.md](docs/PIPELINE.md): cara kerja pipeline & cara memasang model
+**My role:** AI Ops. I built this pipeline to connect a teammate's trained PPE model to live cameras, the database, and the API.
+**Team project:** SIMOVIS, PMLD course project at DTEDI UGM. Team repositories: [backend](https://github.com/Nazirii/PMLD_BE), [frontend](https://github.com/Nazirii/PMLD_FE). This repository is my own implementation of the inference side with its API.
 
-## Menjalankan di laptop
+## Highlights
 
-Butuh Python 3.10+, PostgreSQL, dan Git.
+- **Stays realtime:** each camera keeps only its newest frame, so a slow model never builds a growing delay.
+- **Batch inference:** cameras that use the same model share one copy of it, and their latest frames are processed in one batch.
+- **Nothing blocks:** capture, inference, and database writing run in separate threads.
+- **Clean events:** a violation must appear in 3 frames in a row, then has a 10 second cooldown, so one person does not create hundreds of logs.
+- **Swap models without code:** YAML profiles choose the model, thresholds, and class meaning for each location.
+- **Fault tolerant:** streams reconnect with backoff, and the app keeps running if a model or database write fails.
+- **Observable:** a status endpoint and monitor page show FPS, inference time, and dropped frames.
 
-1. Ambil kode dan pasang dependensi:
-   ```bash
-   git clone https://github.com/ndoyy/PMLD-BE.git
-   cd PMLD-BE
-   git checkout dev
-   python -m venv venv
-   source venv/bin/activate          # Windows: venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
-2. Buat database kosong di PostgreSQL (sekali saja), lewat pgAdmin atau:
-   ```bash
-   psql -U postgres -c "CREATE DATABASE apd_detection;"
-   ```
-3. Salin `.env.example` menjadi `.env` (Windows: `copy .env.example .env`), lalu sesuaikan
-   user/password di `DATABASE_URL`. Isian lain boleh dibiarkan.
-4. Buat tabel dan akun Super Admin pertama:
-   ```bash
-   python create_tables.py
-   python scripts/create_admin.py --username admin --password admin123
-   ```
-5. Jalankan API:
-   ```bash
-   uvicorn app.main:app --reload
-   ```
-   - Swagger (coba semua endpoint): http://localhost:8000/docs
-   - Halaman uji kamera bawaan BE: http://localhost:8000/pipeline/monitor
+## Architecture
 
-   Jalankan satu proses saja (jangan pakai `--workers`), karena kamera dan model hidup di memori proses.
-
-### Deteksi pelanggaran (opsional)
-
-Tanpa langkah ini API tetap jalan dan kamera tetap tampil, hanya belum ada deteksi.
-
-```bash
-pip install -r requirements-inference.txt     # ultralytics + PyTorch (unduhan besar)
+```mermaid
+flowchart LR
+  C[Capture thread per camera] -->|newest frame| I[Inference thread per model, batched]
+  I --> M[Class mapping] --> E[Debounce and cooldown] --> W[Writer thread]
+  W --> DB[(PostgreSQL)]
+  W --> S[Evidence snapshots]
+  I --> P[Annotated preview]
+  API[FastAPI] --> DB
+  API --> P
 ```
 
-Unduh [yolo11n.pt](https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt)
-ke folder `models/` (jadi `models/yolo11n.pt`), lalu restart uvicorn.
+Details: [docs/PIPELINE.md](docs/PIPELINE.md) and [docs/API.md](docs/API.md) (Indonesian).
 
-Profil `configs/profiles/default.yaml` sekarang memakai YOLO umum (COCO) dalam **mode uji**:
-semua objek yang terdeteksi (person, car, ...) dicatat sebagai pelanggaran, supaya halaman
-Violation Log punya data selama FE dibangun. Model APD dipasang programmer BE
-(lihat [docs/PIPELINE.md](docs/PIPELINE.md)).
+## Live video in the team backend
 
-### Sumber video untuk testing
+I also added annotated live video to the team backend: an MJPEG stream at the camera frame rate with the latest inference boxes drawn on top, encoded only when someone is watching and shared between viewers.
 
-Tambah kamera lewat `POST /cameras` (atau Swagger) dengan `stream_url`:
-- `"0"`: webcam laptop yang menjalankan BE;
-- path file video di laptop BE, mis. `"C:/video/contoh.mp4"` (pakai `/`): diputar ulang terus seperti CCTV;
-- `rtsp://...`: CCTV / IP camera.
+## Tech stack
 
-Atau upload rekaman lewat `POST /cameras/upload`.
+Python, FastAPI, Ultralytics YOLO, OpenCV, PostgreSQL, SQLAlchemy, pytest.
 
-### Setelah pull versi baru
+## Run locally
 
-`create_tables.py` tidak mengubah tabel yang sudah ada. Kalau muncul error seperti
-`column users.username does not exist`, berarti schema berubah: jalankan
-`python create_tables.py --reset` (**semua data terhapus**), lalu `scripts/create_admin.py` lagi.
-
-### Test
+Requires Python 3.10+ and PostgreSQL.
 
 ```bash
-pip install -r requirements-dev.txt
-pytest
+python -m venv venv && source venv/bin/activate
+pip install -r requirements.txt -r requirements-inference.txt
+cp .env.example .env          # set DATABASE_URL
+python create_tables.py
+python scripts/create_admin.py --username admin --password <password>
+uvicorn app.main:app          # one process only
 ```
+
+Monitor page: `http://localhost:8000/pipeline/monitor`. Tests (fake detector, no GPU needed): `pip install -r requirements-dev.txt && pytest`.
+
+## Model
+
+Weights are not included. The default profile is a test mode that uses a generic `yolo11n.pt` placed in `models/`. The PPE profile example for the team's YOLO11m model (14 classes) is in `configs/profiles/contoh/`.
+
+## Limitations
+
+- No tracking per person in this version.
+- Evidence files are stored on local disk.
+- No accuracy or speed benchmark is published yet.
