@@ -1,5 +1,7 @@
 # SIMOVIS: realtime PPE detection pipeline
 
+![Illustration: a factory worker without safety gear, with detection boxes and class labels](docs/images/banner.jpg)
+
 Turns CCTV, webcam, or video into a record of safety equipment violations: it runs a YOLO model on several cameras at once, filters the detections into events, and stores them with photo evidence.
 
 **My role:** AI Ops. I built this pipeline to connect a teammate's trained PPE model to live cameras, the database, and the API.
