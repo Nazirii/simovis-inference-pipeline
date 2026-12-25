@@ -3,7 +3,7 @@
 Turns CCTV, webcam, or video into a record of safety equipment violations: it runs a YOLO model on several cameras at once, filters the detections into events, and stores them with photo evidence.
 
 **My role:** AI Ops. I built this pipeline to connect a teammate's trained PPE model to live cameras, the database, and the API.
-**Team project:** SIMOVIS, PMLD course project at DTEDI UGM. Team repositories: [backend](https://github.com/Nazirii/simovis-backend), [frontend](https://github.com/Nazirii/simovis-frontend). This repository is my own implementation of the inference side with its API.
+**Team project:** SIMOVIS, PMLD course project at DTEDI UGM. Team repositories: [backend](https://github.com/Nazirii/simovis-backend), [frontend](https://github.com/Nazirii/simovis-frontend). This repository is my own implementation of the inference side with its API. The team's final system, linked above, uses different inference code.
 
 ## Highlights
 
